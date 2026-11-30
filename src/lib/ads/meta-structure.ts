@@ -195,27 +195,44 @@ export async function fetchAdStructure(
   url.searchParams.set("limit", "500");
 
   try {
-    const resposta = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(20_000),
-      cache: "no-store",
-    });
+    /* ⚠️ PAGINAR É OBRIGATÓRIO. Com `instagram_profile_visits` nos campos,
+       o Meta devolve uma linha para CADA anúncio da conta, até os que não
+       veicularam — na Aluzza (30/11/2026) os anúncios do mês só vinham na
+       2ª página. Mesmo conserto de `fetchAdInsights`. As linhas sem gasto
+       nem impressão são descartadas: a árvore é do que rodou na janela. */
+    const prazo = AbortSignal.timeout(20_000);
+    const linhas: LinhaAd[] = [];
+    let proxima: string | null = url.toString();
 
-    const payload = (await resposta.json()) as {
-      data?: LinhaAd[];
-      error?: { message?: string };
-    };
+    for (let pagina = 0; proxima && pagina < 20; pagina++) {
+      const resposta: Response = await fetch(proxima, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: prazo,
+        cache: "no-store",
+      });
 
-    if (!resposta.ok || payload.error) {
-      /* A Meta falhou, mas o Google pode ter respondido. Devolver erro
-         seco esconderia metade da conta. */
-      const soGoogle = await promessaGoogle;
-      if (soGoogle.length > 0)
-        return { ok: true, dados: consolidar(soGoogle, conectadas) };
-      return {
-        ok: false,
-        error: payload.error?.message ?? `Graph API respondeu ${resposta.status}.`,
+      const payload = (await resposta.json()) as {
+        data?: LinhaAd[];
+        paging?: { next?: string };
+        error?: { message?: string };
       };
+
+      if (!resposta.ok || payload.error) {
+        /* A Meta falhou, mas o Google pode ter respondido. Devolver erro
+           seco esconderia metade da conta. */
+        const soGoogle = await promessaGoogle;
+        if (soGoogle.length > 0)
+          return { ok: true, dados: consolidar(soGoogle, conectadas) };
+        return {
+          ok: false,
+          error: payload.error?.message ?? `Graph API respondeu ${resposta.status}.`,
+        };
+      }
+
+      for (const l of payload.data ?? []) {
+        if (decimalToCents(l.spend) > 0 || toInt(l.impressions) > 0) linhas.push(l);
+      }
+      proxima = payload.paging?.next ?? null;
     }
 
     /* Criativos numa chamada SEPARADA: `insights` não carrega
@@ -227,7 +244,7 @@ export async function fetchAdStructure(
       promessaGoogle,
     ]);
 
-    const meta = montarArvore(payload.data ?? [], tipos, criativos);
+    const meta = montarArvore(linhas, tipos, criativos);
 
     return {
       ok: true,
