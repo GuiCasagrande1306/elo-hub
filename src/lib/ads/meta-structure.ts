@@ -240,7 +240,11 @@ export async function fetchAdStructure(
        aqui não derruba a árvore — os números são o essencial, a
        imagem é conforto. */
     const [criativos, campanhasGoogle] = await Promise.all([
-      buscarCriativos(conta, token).catch(() => new Map<string, Criativo>()),
+      buscarCriativos(
+        conta,
+        [...new Set(linhas.flatMap((l) => (l.ad_id ? [l.ad_id] : [])))],
+        token,
+      ).catch(() => new Map<string, Criativo>()),
       promessaGoogle,
     ]);
 
@@ -395,42 +399,75 @@ function somarValores(l: LinhaAd, tipos: string[]): number {
  */
 async function buscarCriativos(
   conta: string,
+  adIds: string[],
   token: string,
 ): Promise<Map<string, Criativo>> {
   const mapa = new Map<string, Criativo>();
 
-  const url = new URL(
-    `https://graph.facebook.com/${serverEnv.metaApiVersion}/${
-      conta.startsWith("act_") ? conta : `act_${conta}`
-    }/ads`,
+  /* SÓ OS ANÚNCIOS DA ÁRVORE, filtrados por id em lotes de 50, em
+     paralelo. Listar `/act_…/ads` inteiro não serve: na Aluzza
+     (30/11/2026, 500+ anúncios) a 1ª página com `creative{}` não voltava
+     em 15s e a tela ficava sem miniatura nenhuma. `?ids=` foi descontinuado
+     pela Graph (v26+). O filtro de status inclui ARCHIVED porque o padrão
+     de `/ads` esconde arquivado — 14 dos 40 que rodaram no mês. */
+  const lotes: string[][] = [];
+  for (let i = 0; i < adIds.length; i += 50) lotes.push(adIds.slice(i, i + 50));
+
+  await Promise.all(
+    lotes.map(async (lote) => {
+      const url = new URL(
+        `https://graph.facebook.com/${serverEnv.metaApiVersion}/${
+          conta.startsWith("act_") ? conta : `act_${conta}`
+        }/ads`,
+      );
+      url.searchParams.set(
+        "fields",
+        "id,preview_shareable_link,creative{thumbnail_url,instagram_permalink_url}",
+      );
+      url.searchParams.set(
+        "filtering",
+        JSON.stringify([
+          { field: "id", operator: "IN", value: lote },
+          {
+            field: "effective_status",
+            operator: "IN",
+            value: [
+              "ACTIVE", "PAUSED", "ARCHIVED", "DELETED", "CAMPAIGN_PAUSED",
+              "ADSET_PAUSED", "DISAPPROVED", "PENDING_REVIEW", "WITH_ISSUES",
+              "IN_PROCESS",
+            ],
+          },
+        ]),
+      );
+      url.searchParams.set("limit", "50");
+
+      try {
+        const r = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(15_000),
+          cache: "no-store",
+        });
+
+        const j = (await r.json()) as {
+          data?: {
+            id: string;
+            preview_shareable_link?: string;
+            creative?: { thumbnail_url?: string; instagram_permalink_url?: string };
+          }[];
+        };
+
+        for (const a of j.data ?? []) {
+          mapa.set(a.id, {
+            thumbnailUrl: a.creative?.thumbnail_url ?? null,
+            permalink:
+              a.creative?.instagram_permalink_url ?? a.preview_shareable_link ?? null,
+          });
+        }
+      } catch {
+        // Prazo ou rede: este lote fica sem miniatura — é conforto.
+      }
+    }),
   );
-  url.searchParams.set(
-    "fields",
-    "id,preview_shareable_link,creative{thumbnail_url,instagram_permalink_url}",
-  );
-  url.searchParams.set("limit", "500");
-
-  const r = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(15_000),
-    cache: "no-store",
-  });
-
-  const j = (await r.json()) as {
-    data?: {
-      id: string;
-      preview_shareable_link?: string;
-      creative?: { thumbnail_url?: string; instagram_permalink_url?: string };
-    }[];
-  };
-
-  for (const a of j.data ?? []) {
-    mapa.set(a.id, {
-      thumbnailUrl: a.creative?.thumbnail_url ?? null,
-      permalink:
-        a.creative?.instagram_permalink_url ?? a.preview_shareable_link ?? null,
-    });
-  }
 
   return mapa;
 }
