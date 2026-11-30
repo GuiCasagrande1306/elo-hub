@@ -126,4 +126,6 @@ export interface SyncReport {
   /** Consolidado do que entrou no banco nesta rodada. */
   totals: { spendCents: number; conversions: number };
   results: IntegrationSyncResult[];
+  /** Integrações que o orçamento de tempo deixou para a próxima chamada. */
+  pendentes?: number;
 }

@@ -280,7 +280,12 @@ export async function GET(request: NextRequest) {
   if (rodar("sync")) {
     // `mode=month` porque a rodada diária também precisa capturar
     // reatribuições retroativas das plataformas.
-    resposta.sync = await syncAllClients({ mode: "month" });
+    /* Com teto: sem ele a rodada passava dos 300s e morria antes do
+       aviso de saldo. O que sobrar, o pg_cron chama `sync-ads?pendentes=1`. */
+    resposta.sync = await syncAllClients({
+      mode: "month",
+      orcamentoMs: Math.max(0, 220_000 - (Date.now() - inicioDaRequisicao)),
+    });
   }
 
   /* --- 3. Aviso de saldo ------------------------------------------

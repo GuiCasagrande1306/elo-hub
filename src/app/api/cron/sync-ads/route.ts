@@ -72,6 +72,11 @@ export async function GET(request: NextRequest) {
     lookbackDays: Number.isFinite(lookbackDays) && lookbackDays > 0
       ? Math.min(lookbackDays, 90)
       : undefined,
+    /* 220s de 300: folga para a última integração que começou terminar.
+       O resto fica em `pendentes` para a próxima chamada do pg_cron
+       (`?pendentes=1`, de 10 em 10 min de manhã). */
+    orcamentoMs: 220_000,
+    soPendentes: searchParams.get("pendentes") === "1",
   });
 
   // 200 mesmo com falhas parciais: o job RODOU. Devolver 500 faria a

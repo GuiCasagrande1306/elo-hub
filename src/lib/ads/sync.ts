@@ -7,6 +7,7 @@ import { guardarMiniaturasPendentes } from "./miniaturas";
 import { coletarConversoesGoogle } from "./conversoes-google";
 import { dailyRange, lookbackRange } from "./normalize";
 import { conversionActionFor } from "./conversion-action";
+import { dataNoBrasil } from "@/lib/date-br";
 import type {
   AdsProvider,
   IntegrationSyncResult,
@@ -75,6 +76,14 @@ export interface SyncOptions {
    * daquele mês sairia vazio. Ganha de `mode` quando presente.
    */
   range?: { since: string; until: string };
+  /**
+   * Para de COMEÇAR integrações depois deste tempo. A rodada inteira
+   * passa dos 300s da função (504 em 30/11/2026); sem teto ela morre no
+   * meio e leva junto o que vem depois dela na rota.
+   */
+  orcamentoMs?: number;
+  /** Só quem ainda não sincronizou hoje (Brasília) — as chamadas de repescagem. */
+  soPendentes?: boolean;
 }
 
 interface IntegrationRow {
@@ -131,6 +140,12 @@ export async function syncAllClients(
 
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.platform) query = query.eq("platform", options.platform);
+  if (options.soPendentes) {
+    // Meia-noite de Brasília em UTC. Quem falha não grava `last_synced_at`
+    // e volta em toda chamada — falha de token é rápida, não pesa.
+    const meiaNoite = new Date(`${dataNoBrasil()}T00:00:00-03:00`).toISOString();
+    query = query.or(`last_synced_at.is.null,last_synced_at.lt.${meiaNoite}`);
+  }
 
   const { data, error } = await query;
 
@@ -145,6 +160,8 @@ export async function syncAllClients(
   // das duas plataformas com carteira grande, e aí a rodada inteira
   // falha em vez de apenas demorar.
   for (const integration of integrations) {
+    // `!== undefined`: orçamento 0 (a rota já gastou tudo) é "nenhuma", não "sem teto".
+    if (options.orcamentoMs !== undefined && Date.now() - startedAt.getTime() >= options.orcamentoMs) break;
     results.push(await syncIntegration(admin, integration, period));
   }
 
@@ -165,6 +182,7 @@ export async function syncAllClients(
       conversions: succeeded.reduce((acc, r) => acc + r.conversions, 0),
     },
     results,
+    pendentes: integrations.length - results.length,
   };
 }
 
