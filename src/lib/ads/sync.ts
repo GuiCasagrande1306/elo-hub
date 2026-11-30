@@ -121,7 +121,13 @@ export async function syncAllClients(
     )
     .eq("is_active", true)
     // Conta pausada ou encerrada não consome cota de API à toa.
-    .in("clients.status", ["active", "onboarding"]);
+    .in("clients.status", ["active", "onboarding"])
+    /* Mais desatualizada PRIMEIRO. A rodada é sequencial e estoura os
+       300s da função (30/11/2026: 504 às 06h20); sem ordem, o banco
+       devolvia sempre a mesma sequência e a mesma cauda nunca rodava —
+       D'Rancho parado desde 22/11 sem erro nenhum. Assim quem fica de
+       fora hoje abre a fila amanhã. */
+    .order("last_synced_at", { ascending: true, nullsFirst: true });
 
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.platform) query = query.eq("platform", options.platform);
