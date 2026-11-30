@@ -665,60 +665,78 @@ export async function fetchAdInsights(
       `objective,optimization_goal,${CAMPOS_DE_METRICA.join(",")}`,
   );
   url.searchParams.set("time_range", JSON.stringify({ since, until }));
-  url.searchParams.set("limit", "300");
+  url.searchParams.set("limit", "500");
 
   const mapa = new Map<string, AdInsight>();
+  /* Um prazo só para TODAS as páginas: no relatório há alguém esperando. */
+  const prazo = AbortSignal.timeout(timeoutMs);
+  let proxima: string | null = url.toString();
 
   try {
-    const response = await fetch(url.toString(), {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    if (!response.ok) return mapa;
-
-    const payload = (await response.json()) as { data?: MetaAdInsightRow[] };
-
-    for (const row of payload.data ?? []) {
-      if (!row.ad_id) continue;
-
-      /* Mesma soma sobre o CONJUNTO de action_types usada nas métricas
-         diárias. Se o card do criativo contasse um evento e o painel
-         outro, os dois discordariam sobre a mesma conta. */
-      const tiposDoAnuncio = tiposDaLinha(conversionActionTypes, row);
-      const conversions = tiposDoAnuncio.reduce(
-        (acc, tipo) => acc + valorDoTipo(row, tipo),
-        0,
-      );
-
-      /* Receita pelos MESMOS tipos, exatamente como `toNormalizedRow`.
-         Campo de métrica (visita ao perfil) não tem contrapartida em
-         `action_values` e é pulado — somar ali daria NaN silencioso. */
-      const revenueCents = conversionActionTypes.reduce(
-        (acc, tipo) =>
-          isMetricField(tipo)
-            ? acc
-            : acc +
-              decimalToCents(
-                row.action_values?.find((a) => a.action_type === tipo)?.value,
-              ),
-        0,
-      );
-
-      mapa.set(row.ad_id, {
-        spendCents: decimalToCents(row.spend),
-        conversions,
-        impressions: toInt(row.impressions),
-        clicks: toInt(row.clicks),
-        objective: row.objective ?? null,
-        optimizationGoal: row.optimization_goal ?? null,
-        profileVisits: toInt(row.instagram_profile_visits),
-        revenueCents,
+    /* ⚠️ PAGINAR É OBRIGATÓRIO. Com `instagram_profile_visits` nos campos,
+       o Meta devolve uma linha para CADA anúncio da conta, até os que não
+       veicularam. Aluzza, 30/11/2026: 340 linhas, as 300 primeiras com
+       gasto zero e os 7 anúncios do mês só na 2ª página — ler uma página
+       zerava "Anúncios em destaque" e o gasto em `ad_creatives`. */
+    for (let pagina = 0; proxima && pagina < 20; pagina++) {
+      const response: Response = await fetch(proxima, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+        signal: prazo,
       });
+
+      /* Falha no meio = não apurou. Um mapa parcial, cheio das linhas
+         zeradas da 1ª página, passaria por "tudo zero no período". */
+      if (!response.ok) return new Map();
+
+      const payload = (await response.json()) as {
+        data?: MetaAdInsightRow[];
+        paging?: { next?: string };
+      };
+
+      for (const row of payload.data ?? []) {
+        if (!row.ad_id) continue;
+
+        /* Mesma soma sobre o CONJUNTO de action_types usada nas métricas
+           diárias. Se o card do criativo contasse um evento e o painel
+           outro, os dois discordariam sobre a mesma conta. */
+        const tiposDoAnuncio = tiposDaLinha(conversionActionTypes, row);
+        const conversions = tiposDoAnuncio.reduce(
+          (acc, tipo) => acc + valorDoTipo(row, tipo),
+          0,
+        );
+
+        /* Receita pelos MESMOS tipos, exatamente como `toNormalizedRow`.
+           Campo de métrica (visita ao perfil) não tem contrapartida em
+           `action_values` e é pulado — somar ali daria NaN silencioso. */
+        const revenueCents = conversionActionTypes.reduce(
+          (acc, tipo) =>
+            isMetricField(tipo)
+              ? acc
+              : acc +
+                decimalToCents(
+                  row.action_values?.find((a) => a.action_type === tipo)?.value,
+                ),
+          0,
+        );
+
+        mapa.set(row.ad_id, {
+          spendCents: decimalToCents(row.spend),
+          conversions,
+          impressions: toInt(row.impressions),
+          clicks: toInt(row.clicks),
+          objective: row.objective ?? null,
+          optimizationGoal: row.optimization_goal ?? null,
+          profileVisits: toInt(row.instagram_profile_visits),
+          revenueCents,
+        });
+      }
+
+      proxima = payload.paging?.next ?? null;
     }
   } catch {
-    // Silencioso de propósito — ver a nota no cabeçalho.
+    // Silencioso de propósito — ver a nota no cabeçalho. Parcial = não apurou.
+    return new Map();
   }
 
   return mapa;
