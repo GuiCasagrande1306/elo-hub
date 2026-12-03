@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -84,6 +85,12 @@ export interface ClientSummary {
   ultimoDiaComDado: string | null;
   /** Saúde da coleta — ver `saudeDaColetaDaCarteira` em `data.ts`. */
   sincronizacao: { comErro: boolean; ate: string | null };
+  /**
+   * Tem `whatsapp_phone`. Sem ele o envio falha no servidor com "Cliente
+   * sem telefone de WhatsApp cadastrado." — 10 das 11 falhas de
+   * nov/dez 2026. A tela trava antes, em vez de deixar falhar.
+   */
+  temWhatsapp: boolean;
   /** Template que o segmento desta conta seleciona. Exibido, não escolhido. */
   templateName: string;
   /**
@@ -306,7 +313,7 @@ export function CommandStation({
      impedir. `semNumero` fecha o resto: sem número conferido não há o
      que enviar. */
   const naoPodeEnviar =
-    !cliente || buscando || semDado || semNumero || janelaNaoApurada;
+    !cliente || buscando || semDado || semNumero || janelaNaoApurada || !cliente.temWhatsapp;
 
   /** Troca de conta reabre na janela da meta dela e descarta a busca. */
   function trocarCliente(id: string) {
@@ -797,6 +804,22 @@ export function CommandStation({
           vezes — e a de cima não valia nada. */}
       <section className="surface-card p-4">
         <span className="eyebrow">O que fazer com isto</span>
+        {cliente && !cliente.temWhatsapp && (
+          <p className="mt-2 flex items-start gap-2 rounded-lg bg-negative-muted/50 px-3 py-2 text-2xs text-negative">
+            <AlertTriangle className="mt-px size-3.5 shrink-0" />
+            <span>
+              <strong>Esta conta não tem WhatsApp de destino.</strong> O
+              envio falharia.{" "}
+              <Link
+                href={`/clientes/${cliente.slug}?configurar=cadastro`}
+                className="font-medium underline underline-offset-2"
+              >
+                Cadastrar o grupo
+              </Link>{" "}
+              e voltar aqui.
+            </span>
+          </p>
+        )}
         {/* `max-w-lg`: sem a coluna da direita a seção ocupa a largura
             da página, e dois botões esticados a 600px cada liam como
             faixa, não como botão. */}
@@ -825,9 +848,11 @@ export function CommandStation({
             title={
               jaEnviado
                 ? "Já enviado nesta janela. Troque o período ou a conta para enviar de novo."
-                : semDado
-                  ? "Sem dado sincronizado neste período — o PDF sairia zerado."
-                  : "Gera o PDF e despacha pelo SEU WhatsApp"
+                : cliente && !cliente.temWhatsapp
+                  ? "Conta sem WhatsApp de destino — cadastre o grupo primeiro."
+                  : semDado
+                    ? "Sem dado sincronizado neste período — o PDF sairia zerado."
+                    : "Gera o PDF e despacha pelo SEU WhatsApp"
             }
           >
             {jaEnviado ? (

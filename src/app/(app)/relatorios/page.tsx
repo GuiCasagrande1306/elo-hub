@@ -121,6 +121,8 @@ export default async function ReportsPage({
        `saudeDaColetaDaCarteira`. */
     ultimoDiaComDado: linha.ultimoDiaComDado,
     sincronizacao: linha.sincronizacao,
+    /* Trava o "Gerar e enviar" antes de o servidor recusar. */
+    temWhatsapp: Boolean(linha.client.whatsapp_phone),
     /* Resolvido AQUI, pela mesma função que o compositor usa para gerar
        o PDF. A estação só exibe: o template é consequência do segmento,
        e o lugar de trocá-lo é o compositor, onde a escolha chega até a

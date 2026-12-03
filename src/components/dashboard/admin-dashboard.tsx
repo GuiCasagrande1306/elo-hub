@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Activity, CalendarClock, CircleDollarSign, Target, TrendingDown, TrendingUp } from "lucide-react";
 
 import { StatCard } from "./stat-card";
 import { MetaPorGrupo } from "./meta-por-grupo";
+import { SaudeDasIntegracoes } from "./saude-das-integracoes";
 import { SyncButton } from "@/components/admin/sync-button";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { getAgencyDashboard, getVisaoDaCarteira } from "@/lib/data";
@@ -99,6 +101,11 @@ export async function AdminDashboard({ user }: { user: Profile }) {
           . Verba soma só contas em real.
         </p>
       )}
+
+      {/* Logo abaixo dos números: integração parada torna o resto da tela mentira. */}
+      <Suspense fallback={null}>
+        <SaudeDasIntegracoes />
+      </Suspense>
 
       <div className="mt-8">
         <MetaPorGrupo grupos={grupos} />

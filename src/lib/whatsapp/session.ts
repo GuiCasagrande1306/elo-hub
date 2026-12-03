@@ -150,6 +150,33 @@ export async function statusDaInstancia(nome: string): Promise<SessionStatus> {
   };
 }
 
+/**
+ * Quem da equipe JÁ pareou o WhatsApp e está com ele caído agora.
+ *
+ * Para o Painel do admin. Quem nunca pareou (`absent`) fica de fora:
+ * não é queda, é gente que não envia. Um `fetchInstances` para todos e
+ * `connectionState` só de quem existe — mesma régua de `statusDaInstancia`.
+ * Timeout curto: a tela não espera a Evolution travada.
+ */
+export async function whatsappsCaidos<P extends { id: string }>(perfis: P[]): Promise<P[]> {
+  const lista = await evolutionFetch("GET", "instance/fetchInstances", undefined, 8_000);
+  if (!lista.success) return [];
+
+  const existentes = perfis.filter((p) => achar(lista.data, instanceNameFor(p.id)));
+  const estados = await Promise.all(
+    existentes.map((p) =>
+      evolutionFetch(
+        "GET",
+        `instance/connectionState/${encodeURIComponent(instanceNameFor(p.id))}`,
+        undefined,
+        8_000,
+      ),
+    ),
+  );
+
+  return existentes.filter((_, i) => !estados[i].success || estadoAoVivo(estados[i].data) !== "open");
+}
+
 export interface PairingResult {
   success: boolean;
   /** PNG em data URI, pronto para <img src>. */

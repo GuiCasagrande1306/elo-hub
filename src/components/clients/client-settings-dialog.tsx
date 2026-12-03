@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Settings2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,19 @@ export function ClientSettingsDialog({
   agencias: string[];
 }) {
   const [aberto, setAberto] = useState(false);
+  const [aba, setAba] = useState("integracoes");
+
+  /* `?configurar=integracoes|cadastro|relatorio` abre direto na aba. É o
+     destino do "Reconectar" do Painel e do "cadastrar WhatsApp" dos
+     Relatórios. No efeito, não no `useState`: o servidor renderiza
+     fechado, e abrir já na hidratação daria divergência. */
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get("configurar");
+    if (pedida === "integracoes" || pedida === "cadastro" || pedida === "relatorio") {
+      setAba(pedida);
+      setAberto(true);
+    }
+  }, []);
 
   const pendentes = integrations.filter((i) => !i.connected).length;
 
@@ -86,7 +99,7 @@ export function ClientSettingsDialog({
           </DialogHeader>
 
           {aberto && (
-            <Tabs defaultValue="integracoes" className="mt-2">
+            <Tabs defaultValue={aba} className="mt-2">
               <TabsList>
                 {/* Integrações primeiro: é o que quebra a conta quando
                     está errado, e o motivo mais comum de abrir isto. */}

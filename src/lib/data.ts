@@ -37,6 +37,7 @@ import {
 } from "@/lib/date-br";
 import type {
   AdCreative,
+  AdPlatform,
   AgencyContract,
   Client,
   ClientFinancials,
@@ -513,6 +514,66 @@ async function saudeDaColetaDaCarteira(): Promise<
   }
 
   return mapa;
+}
+
+/** Uma integração de mídia que precisa de mão humana. */
+export interface IntegracaoComProblema {
+  clienteNome: string;
+  slug: string;
+  plataforma: AdPlatform;
+  motivo: "token" | "conta" | "erro" | "parada";
+  /** Último dado bom. `null` = nunca sincronizou. */
+  ate: string | null;
+}
+
+/**
+ * Integrações de conta ativa/onboarding que pararam de trazer número.
+ *
+ * Nasceu em 03/12/2026: o token da Meta da Satö estava expirado desde
+ * 22/09 e só se descobria abrindo a conta. Quatro sinais, na ordem em que
+ * pedem ação: token vencido (reautorizar), conta não escolhida depois do
+ * OAuth (`pending:`), qualquer outro erro, e sync parado há mais de 2
+ * dias sem erro gravado.
+ */
+export async function getIntegracoesComProblema(): Promise<IntegracaoComProblema[]> {
+  if (isDemoMode) return [];
+
+  const { data } = await (await createSupabaseServerClient())
+    .from("client_integrations")
+    .select("platform, external_account_id, sync_error, last_synced_at, clients!inner(name, slug, status)")
+    .eq("is_active", true)
+    .in("clients.status", ["active", "onboarding"]);
+
+  const limite = Date.now() - 2 * 86_400_000;
+  const lista: IntegracaoComProblema[] = [];
+
+  for (const i of (data ?? []) as unknown as {
+    platform: AdPlatform;
+    external_account_id: string;
+    sync_error: string | null;
+    last_synced_at: string | null;
+    clients: { name: string; slug: string };
+  }[]) {
+    const motivo = i.external_account_id.startsWith("pending:")
+      ? "conta"
+      : i.sync_error?.startsWith("[auth_expired]")
+        ? "token"
+        : i.sync_error
+          ? "erro"
+          : !i.last_synced_at || new Date(i.last_synced_at).getTime() < limite
+            ? "parada"
+            : null;
+    if (!motivo) continue;
+    lista.push({
+      clienteNome: i.clients.name,
+      slug: i.clients.slug,
+      plataforma: i.platform,
+      motivo,
+      ate: i.last_synced_at,
+    });
+  }
+
+  return lista.sort((a, b) => a.clienteNome.localeCompare(b.clienteNome, "pt-BR"));
 }
 
 /**
