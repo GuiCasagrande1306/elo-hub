@@ -1775,7 +1775,7 @@ export async function getGoalHistory(
   limite = 12,
   segment?: ClientSegment,
 ): Promise<GoalHistoryEntry[]> {
-  const goals = await (async (): Promise<ClientGoal[]> => {
+  const [goals, comLoja] = await Promise.all([(async (): Promise<ClientGoal[]> => {
     if (isDemoMode) {
       const { demoGoals } = await import("@/lib/mock/data");
       return demoGoals.filter((g) => g.client_id === clientId);
@@ -1790,12 +1790,19 @@ export async function getGoalHistory(
       .limit(limite);
 
     return (data ?? []) as ClientGoal[];
-  })();
+  })(), clientesComLoja()]);
 
   return Promise.all(
     goals.map(async (g) => {
       const rows = await getMetrics(clientId, g.period_start, g.period_end);
+      /* Com loja integrada o faturamento é o da loja, como em
+         `getClientsWithGoals` — o pixel do Atacado dizia R$ 169 mil em
+         nov/2026 onde a BW faturou R$ 107 mil. */
+      const receitaLoja = comLoja.has(clientId)
+        ? await receitaDaLoja(clientId, g.period_start, g.period_end)
+        : null;
       const totals = sumMetrics(rows);
+      if (receitaLoja !== null) totals.revenueCents = receitaLoja;
       const metric = goalMetricFor(segment, g.results_metric);
 
       return {
