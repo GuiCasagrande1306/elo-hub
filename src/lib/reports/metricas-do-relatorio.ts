@@ -49,6 +49,22 @@ export const CATALOGO_DE_METRICAS: Record<PlataformaDoRelatorio, { key: string; 
   ],
 };
 
+/**
+ * `clients.report_main_metric` = "clicks": no resumo do topo, resultado
+ * (ou lead) vira Cliques e custo por resultado (ou CPL) vira CPC. Pedido
+ * de 07/12/2026 (Agenda Contabilidade, template "Leads", e Belz Cont,
+ * "Negócio Local"): trocar o template mudaria todos os clientes do
+ * segmento, e na Belz a conversão do Google é o clique em "Ligar".
+ * Usado no PDF, na folha do link e na prévia da mensagem — os três têm
+ * de mostrar os mesmos números.
+ */
+export function comMetricaPrincipal<K extends string>(metricas: K[], principal: string | null | undefined): K[] {
+  if (principal !== "clicks") return metricas;
+  const troca: Record<string, string> = { results: "clicks", leads: "clicks", cpa: "cpc", cpl: "cpc" };
+  const trocadas = metricas.map((k) => troca[k] ?? k) as K[];
+  return [...new Set(trocadas)];
+}
+
 /** Só chaves do catálogo, sem repetição, na ordem do catálogo. */
 export function metricasValidas(plataforma: PlataformaDoRelatorio, chaves: string[]): string[] {
   const pedidas = new Set(chaves);

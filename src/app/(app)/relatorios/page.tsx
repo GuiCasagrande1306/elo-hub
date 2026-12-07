@@ -5,6 +5,7 @@ import { TemplateSettingsDialog } from "@/components/reports/template-settings-d
 import { ReportHistoryList } from "@/components/reports/report-history";
 import { MessageSettingsDialog } from "@/components/reports/message-settings-dialog";
 import { ReportSetupTable } from "@/components/reports/report-setup-table";
+import { comMetricaPrincipal } from "@/lib/reports/metricas-do-relatorio";
 import { Gaveta } from "@/components/ui/gaveta";
 import { getCurrentUser } from "@/lib/supabase/server";
 import {
@@ -132,7 +133,7 @@ export default async function ReportsPage({
        `kpisDoTemplate` — a mesma função que monta os cartões do PDF —
        em vez de derivar os números por conta própria. Ver
        `linhasDaLegenda` em `mensagem-do-cliente.ts`. */
-    metricas: (template?.metrics ?? []) as MetricKey[],
+    metricas: comMetricaPrincipal((template?.metrics ?? []) as MetricKey[], linha.client.report_main_metric),
     rotulos: (template?.metric_labels ?? {}) as Partial<
       Record<MetricKey, string>
     >,

@@ -217,6 +217,8 @@ export interface Client {
   owner_id: string | null;
   /** Cartões do relatório por plataforma; `null` = automático (migration 101). */
   report_metrics: MetricasDoRelatorio | null;
+  /** Topo do relatório em cliques/CPC; ausente/null = template (migration 110). */
+  report_main_metric?: "clicks" | null;
   /** Checklist de onboarding. Null = lista padrão, nada marcado (migration 103). */
   onboarding_checklist: ItemDoOnboarding[] | null;
   /** Moeda das contas de anúncio (ISO 4217), detectada no vínculo (migration 104). */

@@ -30,6 +30,7 @@ import {
 } from "./platform-detail";
 import { totaisDoPeriodo, type TotaisDoPeriodo } from "./totais-do-periodo";
 import { coberturaDaJanela, type Cobertura } from "./cobertura";
+import { comMetricaPrincipal } from "./metricas-do-relatorio";
 import { totaisDaLoja, type TotaisDaLoja } from "@/lib/loja/leitura";
 import type {
   AdCreative,
@@ -453,7 +454,7 @@ function assemble(
     client,
     // Mesmas funções do dashboard: é o que garante que o PDF entregue ao
     // cliente não divirja do número que o gestor vê na tela.
-    kpis: HERO_METRICS.map((key) => {
+    kpis: comMetricaPrincipal(HERO_METRICS, client.report_main_metric).map((key) => {
       const kpi = computeKpi(key, currentTotals, previousTotals, client.ad_currency);
 
       /* Com loja, o rótulo precisa dizer o que o número virou. "ROAS"

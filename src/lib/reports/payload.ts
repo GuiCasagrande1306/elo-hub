@@ -27,6 +27,7 @@ import {
 import { isDemoMode } from "@/lib/env";
 import { formatPeriod } from "@/lib/format";
 import { linhasDaLegenda, mensagemDoCliente } from "./mensagem-do-cliente";
+import { comMetricaPrincipal } from "./metricas-do-relatorio";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   buildPlatformDetail,
@@ -347,7 +348,7 @@ export async function buildReportPayload(options: {
       : comLoja(metrics.previousTotals, lojaAntes ?? 0);
 
   const kpis: KpiResult[] = kpisDoTemplate(
-    template.metrics as MetricKey[],
+    comMetricaPrincipal(template.metrics as MetricKey[], client.report_main_metric),
     rotulosDoResumo(rotulos, metrics.current, { google_ads: rotulosGoogle ?? {} }),
     totaisAgora,
     totaisAntes,
@@ -389,8 +390,10 @@ export async function buildReportPayload(options: {
      mesma razão de `platform-detail` reusar `deriveMetric` em vez de
      refazer as contas. O banco garante que a chave está em `metrics`
      (check da migration 45); o `?? null` cobre template antigo. */
-  const highlight =
-    kpis.find((k) => k.key === template.highlight_metric) ?? null;
+  const destaque =
+    template.highlight_metric &&
+    comMetricaPrincipal([template.highlight_metric], client.report_main_metric)[0];
+  const highlight = kpis.find((k) => k.key === destaque) ?? null;
 
   const agency = await resolverAgencia(client.agency_partner);
 

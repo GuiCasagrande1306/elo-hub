@@ -198,7 +198,9 @@ function compiladoDoRelatorio(payload: ReportPayload): ItemDoCompilado[] {
     por("roas"),
     payload.retornoDoPeriodo,
     por("cpa"),
-    por("cpl"),
+    /* CPC só quando o topo não tem CPL: conta com métrica principal em
+       cliques (`comMetricaPrincipal`). Com CPL presente, nada muda. */
+    por("cpl") ?? por("cpc"),
   );
 
   /* A origem só é dita onde ela muda o significado do número. Em
