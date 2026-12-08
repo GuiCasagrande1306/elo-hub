@@ -64,8 +64,8 @@ import type { MetricKey } from "@/types/database";
    lê. Quem editar pode usar; é escolha de quem escreve.
    ===================================================================== */
 
-/** O texto de fábrica. Igual ao `update` da migration 75. */
-export const MENSAGEM_PADRAO = `Olá! Aqui está o nosso relatório de performance {periodo}.
+/** O texto de fábrica. Abertura trocada em 08/12/2026, a pedido do Guilherme. */
+export const MENSAGEM_PADRAO = `Bom dia pessoal! Segue o relatório de performance {periodo}.
 
 {numeros}
 
