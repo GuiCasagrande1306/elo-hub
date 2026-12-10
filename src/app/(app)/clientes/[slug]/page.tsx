@@ -16,7 +16,7 @@ import {
   getAgencies,
   getTasks,
 } from "@/lib/data";
-import { computeKpi, previousPeriod } from "@/lib/metrics/kpi";
+import { computeKpi, previousPeriod, splitByPlatform } from "@/lib/metrics/kpi";
 import { rotulosDaConversao } from "@/lib/ads/conversion-action";
 import { getLinhaDoTempo, getResponsaveis, getSaudeAtual } from "@/lib/clientes/dados";
 import {
@@ -240,6 +240,7 @@ export default async function ClientPage({
       client={client}
       agencias={nomesDeAgencia}
       kpis={kpisFinais}
+      platforms={splitByPlatform(metrics.current, metrics.tiposDeConversao)}
       creatives={creatives}
       linhaDoTempo={linhaDoTempo}
       saude={saude}

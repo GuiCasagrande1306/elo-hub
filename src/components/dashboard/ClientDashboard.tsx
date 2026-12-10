@@ -6,6 +6,7 @@ import { CalendarClock, FileDown, Globe, ListPlus, ShieldAlert, SquarePen } from
 
 import { KpiCard } from "./kpi-card";
 import { AdGallery } from "./ad-gallery";
+import { PlatformSplitList } from "./platform-split";
 import { ClientSettingsCard } from "@/components/clients/client-settings-card";
 import { LinkDoRelatorio } from "@/components/clients/link-do-relatorio";
 import { ClientSettingsDialog } from "@/components/clients/client-settings-dialog";
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { MoedaProvider } from "@/lib/moeda";
 import { DateRangePicker } from "./date-range-picker";
 import { formatDate, formatPeriod } from "@/lib/format";
-import type { KpiResult } from "@/lib/metrics/kpi";
+import type { KpiResult, PlatformSplit } from "@/lib/metrics/kpi";
 import type { GoalProgressPair } from "@/lib/metrics/goals";
 import type { GoalHistoryEntry, IntegrationStatus, MonthlyGoalStatus } from "@/lib/data";
 import type { SaudeAtual } from "@/lib/clientes/dados";
@@ -58,6 +59,8 @@ export interface ClientDashboardProps {
   agencias: string[];
   /** Investimento, Resultados e Custo por Resultado — nesta ordem. */
   kpis: KpiResult[];
+  /** Investimento e resultado por plataforma no período (Meta, Google). */
+  platforms: PlatformSplit[];
   creatives: AdCreative[];
   period: {
     start: string;
@@ -106,6 +109,7 @@ export function ClientDashboard({
   agencias,
   client,
   kpis,
+  platforms,
   creatives,
   period,
   presets = [7, 30, 90],
@@ -293,6 +297,18 @@ export function ClientDashboard({
                 {formatPeriod(period.start, period.end)} · comparação com os {period.days} dias anteriores
               </p>
             </div>
+
+            {/* Voltou em 10/12/2026: saiu com os gráficos em 14/11, mas a
+                equipe confere gasto e resultado de Meta e Google aqui. */}
+            <section className="surface-card p-5">
+              <h2 className="mb-4 text-sm font-semibold">Por plataforma</h2>
+              <PlatformSplitList
+                data={platforms}
+                moeda={client.ad_currency}
+                resultLabel={resultLabel}
+                costLabel={costLabel}
+              />
+            </section>
 
             <MetaDoMes goalProgress={goalProgress} />
 
