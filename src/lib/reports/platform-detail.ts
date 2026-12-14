@@ -10,6 +10,7 @@ import type { AcaoDoGoogle } from "./rotulo-do-google";
 import type { MetricasDoRelatorio, PlataformaDoRelatorio } from "./metricas-do-relatorio";
 import {
   ROTULO_DA_UNIDADE,
+  objetivoDoCriativo,
   unidadeDaCampanha,
 } from "@/lib/ads/creative-goal";
 
@@ -281,8 +282,23 @@ function kpiDeContagem(chave: string, label: string, atual: number, anterior: nu
   return { ...computeKpi("results", t(atual), t(anterior)), key: chave as MetricKey, label, hint: label };
 }
 
+/* Mensagens e custo por mensagem saem da CAMPANHA DE MENSAGEM (família
+   "Mensagens": WhatsApp, Direct), sem o piso de 50% de `totaisDeOrigem`.
+   Cottura, 07–13/12/2026: a "04 | ENGAJAMENTO WHATSAPP" teve 2 das 6
+   conversas a R$ 34,58 cada, e o relatório imprimia 6 a R$ 50,87 — a
+   conta inteira, com reconhecimento e Instagram dividindo o gasto.
+   Sem campanha de mensagem com gasto no período (Padá, Kalik: a conversa
+   chega pelo engajamento), volta a ser a conta inteira. */
+function linhasDeMensagem(linhas: DailyMetric[]): DailyMetric[] {
+  const doMeta = linhas.filter((l) => l.platform === "meta_ads");
+  const daMensagem = doMeta.filter(
+    (l) => objetivoDoCriativo(l.optimization_goal, l.objective) === "Mensagens",
+  );
+  return daMensagem.some((l) => l.spend_cents > 0) ? daMensagem : doMeta;
+}
+
 const somaConversas = (linhas: DailyMetric[]) =>
-  linhas.reduce((s, l) => s + (l.platform === "meta_ads" ? (l.conversations ?? 0) : 0), 0);
+  linhasDeMensagem(linhas).reduce((s, l) => s + (l.conversations ?? 0), 0);
 
 /* Mensagens AO LADO do resultado, quando o resultado é outra coisa —
    negócio local conta visita ao perfil. Pedido da Padá e da Kalik.
@@ -300,16 +316,10 @@ function kpiDeMensagens(
 }
 
 /* Para o cliente cuja conversão é outra (negócio local conta visita ao
-   perfil), pedido do Cottura em 09/11/2026. Mesma regra de origem do custo
-   por resultado: gasto das campanhas de mensagem, ou a conta inteira quando
-   elas não respondem pela maioria das conversas. */
+   perfil), pedido do Cottura em 09/11/2026. Gasto e conversas das mesmas
+   linhas de `linhasDeMensagem`: contagem × custo fecha com o gasto. */
 const totaisDeConversas = (linhas: DailyMetric[]) =>
-  sumMetrics(
-    linhas
-      .filter((l) => l.platform === "meta_ads")
-      .map((l) => ({ ...l, conversions: l.conversations ?? 0 })),
-    [CONVERSA_INICIADA],
-  );
+  sumMetrics(linhasDeMensagem(linhas).map((l) => ({ ...l, conversions: l.conversations ?? 0 })));
 
 function kpiDeCustoPorMensagem(
   atuais: DailyMetric[],
