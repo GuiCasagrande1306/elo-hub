@@ -196,6 +196,7 @@ export function buildPlatformDetail(
   );
 
   const vazio = sumMetrics([]);
+  const semCampanhaDeMensagem = linhasDeMensagem(atuais).length === 0;
 
   return splitByPlatform(atuais, tiposDeConversao).map((p) => {
     const anterior = porPlataformaAnterior.get(p.platform) ?? vazio;
@@ -215,9 +216,14 @@ export function buildPlatformDetail(
     const escolha = metricasDoCliente?.[p.platform as PlataformaDoRelatorio];
     const kpis = escolha?.length
       ? escolha.flatMap((key): KpiResult[] => {
+          /* Sem campanha de mensagem no período (só formulário), os dois
+             cartões somem: "0 mensagens" ali não é resultado, é ausência. */
           if (key === "meta_mensagens")
-            return [kpiDeContagem(key, "Mensagens", somaConversas(atuais), somaConversas(anteriores))];
-          if (key === "meta_custo_mensagem") return [kpiDeCustoPorMensagem(atuais, anteriores, moeda)];
+            return semCampanhaDeMensagem
+              ? []
+              : [kpiDeContagem(key, "Mensagens", somaConversas(atuais), somaConversas(anteriores))];
+          if (key === "meta_custo_mensagem")
+            return semCampanhaDeMensagem ? [] : [kpiDeCustoPorMensagem(atuais, anteriores, moeda)];
           if (key === "meta_seguidores")
             return [kpiDeContagem(key, "Seguidores no Instagram", somaSeguidores(atuais), somaSeguidores(anteriores))];
           if (key === "meta_visitas_perfil")
@@ -282,20 +288,26 @@ function kpiDeContagem(chave: string, label: string, atual: number, anterior: nu
   return { ...computeKpi("results", t(atual), t(anterior)), key: chave as MetricKey, label, hint: label };
 }
 
-/* Mensagens e custo por mensagem saem da CAMPANHA DE MENSAGEM (família
-   "Mensagens": WhatsApp, Direct), sem o piso de 50% de `totaisDeOrigem`.
+/* Mensagens e custo por mensagem saem SEMPRE da CAMPANHA DE MENSAGEM
+   (família "Mensagens": WhatsApp, Direct), nunca da conta inteira e sem
+   o piso de 50% de `totaisDeOrigem`. Regra do Guilherme, 14/12/2026.
    Cottura, 07–13/12/2026: a "04 | ENGAJAMENTO WHATSAPP" teve 2 das 6
    conversas a R$ 34,58 cada, e o relatório imprimia 6 a R$ 50,87 — a
    conta inteira, com reconhecimento e Instagram dividindo o gasto.
-   Sem campanha de mensagem com gasto no período (Padá, Kalik: a conversa
-   chega pelo engajamento), volta a ser a conta inteira. */
-function linhasDeMensagem(linhas: DailyMetric[]): DailyMetric[] {
-  const doMeta = linhas.filter((l) => l.platform === "meta_ads");
-  const daMensagem = doMeta.filter(
-    (l) => objetivoDoCriativo(l.optimization_goal, l.objective) === "Mensagens",
-  );
-  return daMensagem.some((l) => l.spend_cents > 0) ? daMensagem : doMeta;
-}
+   Sem campanha de mensagem no período: os cartões não aparecem.
+   Também conta: post impulsionado com objetivo MESSAGES (Way Coonecta) e
+   campanha de leads POR WhatsApp (Life Mind, Burgo: OUTCOME_LEADS).
+   shortcut: a de leads por WhatsApp só se distingue da de formulário pelo
+   nome ("06 | LEADS WHATSAPP", padrão da Elo) — a Meta devolve a meta de
+   otimização como "Unknown". Se aparecer campanha fora do padrão, gravar
+   `results.indicator` no sync (ver `tiposDaLinha` em meta-ads.ts). */
+const ehCampanhaDeMensagem = (l: DailyMetric) =>
+  objetivoDoCriativo(l.optimization_goal, l.objective) === "Mensagens" ||
+  /MESSAG/i.test(l.objective ?? "") ||
+  (/LEAD/i.test(l.objective ?? "") && /whats|wpp|zap/i.test(l.campaign_name ?? ""));
+
+const linhasDeMensagem = (linhas: DailyMetric[]) =>
+  linhas.filter((l) => l.platform === "meta_ads" && ehCampanhaDeMensagem(l));
 
 const somaConversas = (linhas: DailyMetric[]) =>
   linhasDeMensagem(linhas).reduce((s, l) => s + (l.conversations ?? 0), 0);
@@ -309,7 +321,7 @@ function kpiDeMensagens(
   anteriores: DailyMetric[],
   tipos?: string[],
 ): KpiResult[] {
-  if (tudoConversa(atuais, tipos)) return [];
+  if (tudoConversa(atuais, tipos) || linhasDeMensagem(atuais).length === 0) return [];
   const atual = somaConversas(atuais);
   const anterior = somaConversas(anteriores);
   return atual > 0 || anterior > 0 ? [kpiDeContagem("meta_mensagens", "Mensagens", atual, anterior)] : [];
